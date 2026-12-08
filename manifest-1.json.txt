@@ -1,0 +1,11 @@
+{
+    "name": "iOS Look",
+    "description": "iOS dark-mode colours and the Inter text font, installed by the plugin itself.",
+    "authors": [
+        {
+            "name": "anas"
+        }
+    ],
+    "main": "index.js.txt",
+    "hash": "3098217a26cee29728479fbe7a360aec65f697bd8fa57e8b8e6e11c45dfcbca2"
+}

@@ -1,0 +1,335 @@
+(function () {
+    /*
+     * iOS Look - a Vendetta/Revenge plugin for Endcord Mobile
+     *
+     * Gives Discord an iOS flavour: iOS dark-mode colours (black background,
+     * #1C1C1E grouped surfaces, #2C2C2E raised ones, system blue accents) and
+     * Inter as the text font.
+     *
+     * It installs both through the app's own addon code, so there is nothing
+     * else to install: the theme goes into the app's theme store and is
+     * selected, the font is saved by the app's font installer and selected.
+     * Turning either switch off puts back what you had.
+     *
+     * Inter is under the SIL Open Font License 1.1 and is fetched from Google
+     * Fonts. No Apple font is used, shipped or asked for.
+     *
+     * Emoji are not touched: Android draws those from the phone's own emoji
+     * font, and a font addon cannot change that.
+     */
+    "use strict";
+
+    var logger = vendetta.logger;
+    var st = vendetta.plugin.storage;
+
+    function def(k, v) { if (st[k] === undefined || st[k] === null) st[k] = v; }
+    def("colours", true);
+    def("font", true);
+
+    var THEME_ID = "ios-look";
+    var FONT_NAME = "Inter (iOS Look)";
+    var GF = "https://fonts.gstatic.com/s/inter/v20/";
+
+    var BLUE_D = "#0A84FF";
+    var BLUE_L = "#007AFF";
+
+    // iOS dark-mode colours, in Discord's own colour names. Each value is
+    // [dark, light]; the light column is there so the theme does not look
+    // broken if the phone is in light mode.
+    var THEME = {
+        spec: 2,
+        name: "iOS Look",
+        description: "iOS dark-mode colours: black background, grouped surfaces, system blue.",
+        semanticColors: {
+            // surfaces, current Discord names
+            BACKGROUND_BASE_LOW: ["#000000", "#F2F2F7"],
+            BACKGROUND_BASE_LOWER: ["#1C1C1E", "#FFFFFF"],
+            BACKGROUND_BASE_LOWEST: ["#2C2C2E", "#FFFFFF"],
+            BACKGROUND_SURFACE_HIGH: ["#2C2C2E", "#FFFFFF"],
+            BACKGROUND_SURFACE_HIGHEST: ["#3A3A3C", "#E5E5EA"],
+            BG_SURFACE_RAISED: ["#1C1C1E", "#FFFFFF"],
+            BACKGROUND_MOD_SUBTLE: ["#1C1C1E", "#E5E5EA"],
+            BACKGROUND_MOD_NORMAL: ["#2C2C2E", "#D1D1D6"],
+            BACKGROUND_MOD_STRONG: ["#3A3A3C", "#C7C7CC"],
+            BACKGROUND_MOD_MUTED: ["#141416", "#EBEBF0"],
+            // text and icons
+            TEXT_DEFAULT: ["#FFFFFF", "#000000"],
+            TEXT_STRONG: ["#FFFFFF", "#000000"],
+            TEXT_SUBTLE: ["#8E8E93", "#6C6C70"],
+            ICON_DEFAULT: ["#EBEBF5", "#3C3C43"],
+            ICON_STRONG: ["#FFFFFF", "#000000"],
+            ICON_MUTED: ["#8E8E93", "#6C6C70"],
+            ICON_SUBTLE: ["#8E8E93", "#6C6C70"],
+            // interactive
+            INTERACTIVE_TEXT_DEFAULT: [BLUE_D, BLUE_L],
+            INTERACTIVE_TEXT_HOVER: ["#409CFF", BLUE_L],
+            INTERACTIVE_TEXT_ACTIVE: ["#0062CC", "#0055B3"],
+            INTERACTIVE_ICON_DEFAULT: ["#EBEBF5", "#3C3C43"],
+            INTERACTIVE_ICON_HOVER: ["#FFFFFF", "#000000"],
+            INTERACTIVE_ICON_ACTIVE: [BLUE_D, BLUE_L],
+            // inputs, cards, mentions
+            INPUT_BACKGROUND_DEFAULT: ["#1C1C1E", "#FFFFFF"],
+            CHAT_INPUT_BACKGROUND: ["#1C1C1E", "#FFFFFF"],
+            MOBILE_CHATINPUT_BACKGROUND_DEFAULT: ["#1C1C1E", "#FFFFFF"],
+            MESSAGE_MENTIONED_BACKGROUND_DEFAULT: ["#12304F", "#DCEBFF"],
+            MESSAGE_MENTIONED_BACKGROUND_HOVER: ["#173C63", "#CCE0FF"],
+            MOBILE_ANDROID_BUTTON_BACKGROUND_RIPPLE: ["#2C2C2E", "#E5E5EA"],
+            CARD_BACKGROUND_DEFAULT: ["#1C1C1E", "#FFFFFF"],
+            CARD_SECONDARY_BACKGROUND_DEFAULT: ["#2C2C2E", "#F2F2F7"],
+            // older Discord names, for the screens that still read them
+            BACKGROUND_PRIMARY: ["#000000", "#F2F2F7"],
+            BACKGROUND_SECONDARY: ["#1C1C1E", "#FFFFFF"],
+            BACKGROUND_SECONDARY_ALT: ["#2C2C2E", "#FFFFFF"],
+            BACKGROUND_TERTIARY: ["#3A3A3C", "#E5E5EA"],
+            BACKGROUND_FLOATING: ["#1C1C1E", "#FFFFFF"],
+            BACKGROUND_NESTED_FLOATING: ["#2C2C2E", "#FFFFFF"],
+            BACKGROUND_ACCENT: [BLUE_D, BLUE_L],
+            BACKGROUND_MENTIONED: ["#12304F", "#DCEBFF"],
+            BACKGROUND_MENTIONED_HOVER: ["#173C63", "#CCE0FF"],
+            BACKGROUND_MESSAGE_HOVER: ["#1C1C1E", "#E5E5EA"],
+            BACKGROUND_MODIFIER_HOVER: ["#1C1C1E", "#E5E5EA"],
+            BACKGROUND_MODIFIER_ACTIVE: ["#2C2C2E", "#D1D1D6"],
+            BACKGROUND_MODIFIER_SELECTED: ["#3A3A3C", "#C7C7CC"],
+            BACKGROUND_MODIFIER_ACCENT: ["#141416", "#EBEBF0"],
+            TEXT_NORMAL: ["#FFFFFF", "#000000"],
+            TEXT_MUTED: ["#8E8E93", "#6C6C70"],
+            TEXT_LINK: [BLUE_D, BLUE_L],
+            HEADER_PRIMARY: ["#FFFFFF", "#000000"],
+            HEADER_SECONDARY: ["#8E8E93", "#6C6C70"],
+            INTERACTIVE_NORMAL: ["#EBEBF5", "#3C3C43"],
+            INTERACTIVE_HOVER: ["#FFFFFF", "#000000"],
+            INTERACTIVE_ACTIVE: [BLUE_D, BLUE_L],
+            INTERACTIVE_MUTED: ["#8E8E93", "#6C6C70"],
+            INPUT_BACKGROUND: ["#1C1C1E", "#FFFFFF"],
+            REDESIGN_CHAT_INPUT_BACKGROUND: ["#1C1C1E", "#FFFFFF"],
+            CARD_PRIMARY_BG: ["#1C1C1E", "#FFFFFF"],
+            CARD_SECONDARY_BG: ["#2C2C2E", "#F2F2F7"]
+        },
+        rawColors: {
+            WHITE: "#FFFFFF",
+            WHITE_500: "#FFFFFF",
+            BLACK: "#000000",
+            BLACK_500: "#000000",
+            // the grey ladder, Apple's greys
+            PRIMARY_100: "#FFFFFF", PRIMARY_130: "#F2F2F7", PRIMARY_160: "#EBEBF5",
+            PRIMARY_200: "#E5E5EA", PRIMARY_230: "#D1D1D6", PRIMARY_260: "#C7C7CC",
+            PRIMARY_300: "#AEAEB2", PRIMARY_330: "#8E8E93", PRIMARY_360: "#7C7C80",
+            PRIMARY_400: "#636366", PRIMARY_420: "#545457", PRIMARY_430: "#48484A",
+            PRIMARY_460: "#3A3A3C", PRIMARY_500: "#2C2C2E", PRIMARY_530: "#242426",
+            PRIMARY_560: "#1C1C1E", PRIMARY_600: "#141416", PRIMARY_630: "#0E0E10",
+            PRIMARY_660: "#0A0A0C", PRIMARY_700: "#000000", PRIMARY_800: "#000000",
+            PRIMARY_860: "#000000", PRIMARY_900: "#000000",
+            // system blue, in place of Discord's blurple
+            BRAND_260: "#64D2FF", BRAND_300: "#5AC8FA", BRAND_330: "#409CFF",
+            BRAND_360: BLUE_D, BRAND_400: BLUE_D, BRAND_430: BLUE_D,
+            BRAND_500: BLUE_D, BRAND_530: BLUE_L, BRAND_560: BLUE_L,
+            BRAND_600: "#0062CC", BRAND_630: "#0055B3", BRAND_660: "#004999",
+            BRAND_700: "#003D80", BRAND_800: "#002D5C", BRAND_860: "#001F40",
+            BRAND_900: "#00142B",
+            // iOS system colours
+            RED_400: "#FF453A", RED_430: "#FF453A", RED_500: "#FF3B30",
+            RED_530: "#E0352B", RED_560: "#C42E25",
+            GREEN_360: "#30D158", GREEN_400: "#34C759", GREEN_430: "#30D158",
+            GREEN_500: "#28A745", GREEN_560: "#1F8A38",
+            YELLOW_300: "#FFD60A", YELLOW_360: "#FFD60A", YELLOW_400: "#FFCC00",
+            YELLOW_500: "#E6B800",
+            ORANGE_360: "#FF9F0A", ORANGE_400: "#FF9500", ORANGE_500: "#E68600",
+            TEAL_360: "#30B0C7", TEAL_400: "#30B0C7"
+        }
+    };
+
+    // Inter, one static file per weight Discord asks for. A variable font is
+    // not used: on Android every weight of one shows as the regular weight.
+    var FONT = {
+        spec: 1,
+        name: FONT_NAME,
+        description: "Inter, the free font closest to the iPhone's own. SIL Open Font License 1.1.",
+        main: {
+            "ggsans-Normal": GF + "UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZhrj72A.ttf",
+            "ggsans-NormalItalic": GF + "UcCM3FwrK3iLTcvneQg7Ca725JhhKnNqk4j1ebLhAm8SrXTc2dthjZ-Ck-8.ttf",
+            "ggsans-Medium": GF + "UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuI6fMZhrj72A.ttf",
+            "ggsans-MediumItalic": GF + "UcCM3FwrK3iLTcvneQg7Ca725JhhKnNqk4j1ebLhAm8SrXTc2dthjZ-Ck-8.ttf",
+            "ggsans-Semibold": GF + "UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuGKYMZhrj72A.ttf",
+            "ggsans-Bold": GF + "UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZhrj72A.ttf",
+            "ggsans-BoldItalic": GF + "UcCM3FwrK3iLTcvneQg7Ca725JhhKnNqk4j1ebLhAm8SrXTcPtxhjZ-Ck-8.ttf",
+            "ggsans-ExtraBold": GF + "UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuDyYMZhrj72A.ttf"
+        }
+    };
+
+    var applied = { theme: false, font: false };
+    var lastError = "";
+
+    function findModule(candidates) {
+        for (var i = 0; i < candidates.length; i++) {
+            try {
+                var found = vendetta.metro.findByProps.apply(null, candidates[i]);
+                if (found) return found;
+            } catch (e) { /* not this one */ }
+        }
+        return null;
+    }
+
+    var themeModuleCache = null;
+    var fontModuleCache = null;
+
+    function themeModule() {
+        if (!themeModuleCache) {
+            themeModuleCache = findModule([
+                ["selectTheme", "themes"],
+                ["selectTheme", "getCurrentTheme"],
+                ["installTheme", "selectTheme"]
+            ]);
+        }
+        return themeModuleCache;
+    }
+
+    function fontModule() {
+        if (!fontModuleCache) {
+            fontModuleCache = findModule([
+                ["saveFont", "selectFont"],
+                ["saveFont", "fonts"],
+                ["installFont", "selectFont"]
+            ]);
+        }
+        return fontModuleCache;
+    }
+
+    function rememberTheme(T) {
+        if (st.prevTheme !== undefined) return;
+        try {
+            var current = typeof T.getCurrentTheme === "function" ? T.getCurrentTheme() : null;
+            st.prevTheme = current && current.id ? current.id : "";
+        } catch (e) {
+            st.prevTheme = "";
+        }
+    }
+
+    function applyTheme() {
+        var T = themeModule();
+        if (!T || typeof T.selectTheme !== "function" || !T.themes) {
+            throw new Error("the app's theme functions weren't found");
+        }
+        rememberTheme(T);
+        var entry = T.themes[THEME_ID];
+        if (!entry || !entry.data) {
+            entry = { id: THEME_ID, selected: false, data: THEME };
+            T.themes[THEME_ID] = entry;
+        } else {
+            entry.data = THEME;
+        }
+        T.selectTheme(entry);
+        applied.theme = true;
+    }
+
+    function undoTheme() {
+        var T = themeModule();
+        if (!T || typeof T.selectTheme !== "function") return;
+        var back = st.prevTheme && T.themes ? T.themes[st.prevTheme] : null;
+        T.selectTheme(back || null);
+        applied.theme = false;
+    }
+
+    function applyFont() {
+        var F = fontModule();
+        if (!F || typeof F.saveFont !== "function") {
+            throw new Error("the app's font functions weren't found");
+        }
+        if (st.prevFont === undefined) {
+            st.prevFont = F.fonts && typeof F.fonts.__selected === "string" ? F.fonts.__selected : "";
+        }
+        if (F.fonts && F.fonts[FONT_NAME]) {
+            if (typeof F.selectFont === "function") return Promise.resolve(F.selectFont(FONT_NAME)).then(function () { applied.font = true; });
+            applied.font = true;
+            return Promise.resolve();
+        }
+        return Promise.resolve(F.saveFont(FONT, true)).then(function () { applied.font = true; });
+    }
+
+    function undoFont() {
+        var F = fontModule();
+        if (!F || typeof F.selectFont !== "function") return Promise.resolve();
+        applied.font = false;
+        return Promise.resolve(F.selectFont(st.prevFont ? st.prevFont : null));
+    }
+
+    function tryApply() {
+        lastError = "";
+        if (st.colours) {
+            try { applyTheme(); } catch (e) {
+                lastError = "Colours: " + (e && e.message ? e.message : e);
+                logger.error("iOS Look: " + lastError);
+            }
+        }
+        if (st.font) {
+            try {
+                var p = applyFont();
+                if (p && typeof p.catch === "function") {
+                    p.catch(function (e) {
+                        lastError = "Font: " + (e && e.message ? e.message : e);
+                        logger.error("iOS Look: " + lastError);
+                    });
+                }
+            } catch (e) {
+                lastError = "Font: " + (e && e.message ? e.message : e);
+                logger.error("iOS Look: " + lastError);
+            }
+        }
+    }
+
+    function statusLine() {
+        if (lastError) return lastError;
+        var bits = [];
+        bits.push(st.colours ? "iOS colours on" : "iOS colours off");
+        bits.push(st.font ? "Inter on" : "Inter off");
+        return bits.join(", ");
+    }
+
+    function Settings() {
+        var React = vendetta.metro && vendetta.metro.common ? vendetta.metro.common.React : null;
+        var Forms = vendetta.ui && vendetta.ui.components ? vendetta.ui.components.Forms : null;
+        if (!React || !Forms) return null;
+        var h = React.createElement;
+
+        return h(Forms.FormSection, { title: "iOS Look" },
+            h(Forms.FormSwitchRow, {
+                label: "iOS colours",
+                subLabel: "Black background, grouped surfaces, system blue instead of blurple",
+                value: st.colours,
+                onValueChange: function (v) {
+                    st.colours = v;
+                    if (v) { try { applyTheme(); } catch (e) { lastError = "Colours: " + e.message; } }
+                    else { try { undoTheme(); } catch (e) { /* ignore */ } }
+                }
+            }),
+            h(Forms.FormSwitchRow, {
+                label: "Inter text font",
+                subLabel: "The free font closest to the iPhone's own. Downloads about 2.5 MB once",
+                value: st.font,
+                onValueChange: function (v) {
+                    st.font = v;
+                    if (v) { tryApply(); }
+                    else { undoFont().catch(function () { /* ignore */ }); }
+                }
+            }),
+            h(Forms.FormRow, {
+                label: "Status",
+                subLabel: statusLine()
+            }),
+            h(Forms.FormRow, {
+                label: "Emoji",
+                subLabel: "Not changed: the phone draws those from its own emoji font"
+            })
+        );
+    }
+
+    return {
+        onLoad: function () {
+            tryApply();
+        },
+        onUnload: function () {
+            try { if (applied.theme) undoTheme(); } catch (e) { /* ignore */ }
+            try { if (applied.font) undoFont(); } catch (e) { /* ignore */ }
+        },
+        settings: Settings
+    };
+})();
